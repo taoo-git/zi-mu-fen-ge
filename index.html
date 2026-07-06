@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>字幕分割预览</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --panel-soft: #f0f3f7;
+      --text: #17202a;
+      --muted: #64717f;
+      --line: #d8dee7;
+      --accent: #117a65;
+      --accent-dark: #0c5f4d;
+      --warn: #b45309;
+      --shadow: 0 18px 45px rgba(28, 39, 49, .10);
+      --radius: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+      background:
+        linear-gradient(180deg, rgba(17, 122, 101, .08), rgba(246, 247, 249, 0) 280px),
+        var(--bg);
+      color: var(--text);
+    }
+
+    button,
+    textarea,
+    input {
+      font: inherit;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px clamp(16px, 4vw, 40px);
+      border-bottom: 1px solid rgba(216, 222, 231, .75);
+      background: rgba(255, 255, 255, .82);
+      backdrop-filter: blur(12px);
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      line-height: 1.2;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .meta {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .button {
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      color: var(--text);
+      padding: 0 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color .18s ease, transform .18s ease, background .18s ease;
+      white-space: nowrap;
+    }
+
+    .button:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+
+    .button.primary {
+      color: white;
+      border-color: var(--accent);
+      background: var(--accent);
+    }
+
+    .button.primary:hover {
+      background: var(--accent-dark);
+    }
+
+    .file-input {
+      display: none;
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(360px, .9fr);
+      gap: 18px;
+      padding: 18px clamp(16px, 4vw, 40px) 28px;
+      min-height: 0;
+    }
+
+    .pane {
+      min-height: 0;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      overflow: hidden;
+    }
+
+    .pane-head {
+      min-height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+      background: #fbfcfd;
+    }
+
+    .pane-title {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .counter {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    textarea {
+      width: 100%;
+      height: 100%;
+      resize: none;
+      border: 0;
+      outline: 0;
+      padding: 16px;
+      line-height: 1.75;
+      color: var(--text);
+      background: var(--panel);
+    }
+
+    textarea::placeholder {
+      color: #96a0ab;
+    }
+
+    #sourceText {
+      cursor: text;
+    }
+
+    .source-body {
+      position: relative;
+      min-height: 0;
+      display: grid;
+    }
+
+    .upload-empty {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      text-align: center;
+      pointer-events: none;
+      background: var(--panel);
+    }
+
+    .upload-pane.is-empty .upload-empty {
+      display: flex;
+    }
+
+    .upload-pane.is-empty #sourceText {
+      opacity: 0;
+    }
+
+    .upload-pane.is-dragging {
+      border-color: var(--accent);
+      box-shadow: 0 18px 45px rgba(17, 122, 101, .16);
+    }
+
+    .upload-pane.is-dragging .upload-empty {
+      background: #eef7f4;
+    }
+
+    .empty-content {
+      display: grid;
+      justify-items: center;
+      gap: 12px;
+      color: var(--muted);
+    }
+
+    .empty-plus {
+      width: 68px;
+      height: 68px;
+      display: grid;
+      place-items: center;
+      border: 1px dashed #c8d2dc;
+      border-radius: 50%;
+      color: #a8b3be;
+      font-size: 42px;
+      font-weight: 300;
+      line-height: 1;
+      cursor: pointer;
+      pointer-events: auto;
+      user-select: none;
+      transition: border-color .18s ease, color .18s ease, background .18s ease;
+    }
+
+    .empty-plus:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: #f4fbf8;
+    }
+
+    .empty-title {
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .empty-help {
+      max-width: 260px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .empty-file-button {
+      border: 0;
+      padding: 0;
+      color: var(--accent);
+      background: transparent;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .empty-file-button:hover {
+      color: var(--accent-dark);
+    }
+
+    .pane-foot {
+      min-height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      color: var(--muted);
+      font-size: 12px;
+      border-top: 1px solid var(--line);
+      background: #fbfcfd;
+    }
+
+    .preview-wrap {
+      min-height: 0;
+      padding: 14px;
+      background: #f7f9fb;
+      overflow: auto;
+    }
+
+    .preview {
+      min-height: 100%;
+      display: block;
+      padding: 4px 0;
+      color: var(--text);
+      font-size: 16px;
+      line-height: 1.55;
+    }
+
+    .preview.empty {
+      min-height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #8b97a3;
+      font-size: 15px;
+      font-weight: 500;
+    }
+
+    .subtitle-line {
+      min-height: 34px;
+      display: grid;
+      grid-template-columns: 42px minmax(0, 1fr);
+      align-items: center;
+      gap: 12px;
+      padding: 6px 10px;
+      border-bottom: 1px solid #e5eaf0;
+      background: #ffffff;
+    }
+
+    .subtitle-group {
+      margin-bottom: 14px;
+      border: 1px solid #e1e7ee;
+      border-radius: var(--radius);
+      overflow: hidden;
+      background: #ffffff;
+    }
+
+    .subtitle-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .subtitle-line:first-child {
+      border-top-left-radius: var(--radius);
+      border-top-right-radius: var(--radius);
+    }
+
+    .subtitle-line:last-child {
+      border-bottom: 0;
+      border-bottom-left-radius: var(--radius);
+      border-bottom-right-radius: var(--radius);
+    }
+
+    .subtitle-count {
+      width: 34px;
+      min-height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+      background: #edf2f6;
+      color: var(--muted);
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .subtitle-text {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      color: var(--text);
+      font-weight: 400;
+      letter-spacing: 0;
+      outline: 0;
+      border-radius: 5px;
+      padding: 2px 4px;
+    }
+
+    .subtitle-text:focus {
+      background: #eef7f4;
+      box-shadow: 0 0 0 1px rgba(17, 122, 101, .22);
+    }
+
+    .learned {
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .issues {
+      color: var(--warn);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 900px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(420px, 1fr) minmax(420px, 1fr);
+      }
+
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .toolbar {
+        justify-content: flex-start;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .topbar,
+      .workspace {
+        padding-left: 12px;
+        padding-right: 12px;
+      }
+
+      h1 {
+        font-size: 19px;
+      }
+
+      .button {
+        min-height: 38px;
+        padding: 0 11px;
+      }
+
+      .preview {
+        font-size: 15px;
+      }
+
+      .subtitle-line {
+        grid-template-columns: 36px minmax(0, 1fr);
+        gap: 9px;
+        padding: 6px 8px;
+      }
+
+      .subtitle-count {
+        width: 30px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <h1>字幕分割预览</h1>
+        <div class="meta" id="fileName">粘贴、拖动或选择文件</div>
+      </div>
+      <div class="toolbar">
+        <button class="button" id="copyButton" type="button" title="复制字幕">
+          <span aria-hidden="true">⧉</span>
+          <span>复制</span>
+        </button>
+        <button class="button" id="downloadButton" type="button" title="下载字幕">
+          <span aria-hidden="true">↓</span>
+          <span>下载</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="workspace" aria-label="字幕分割工作区">
+      <section class="pane upload-pane is-empty" id="sourcePane" aria-label="上传文字窗口">
+        <div class="pane-head">
+          <div class="pane-title">上传文字</div>
+          <div class="counter" id="inputCount">0 字</div>
+        </div>
+        <input class="file-input" id="fileInput" type="file" accept=".txt,text/plain">
+        <div class="source-body">
+          <div class="upload-empty" id="uploadEmpty" aria-hidden="true">
+            <div class="empty-content">
+              <div class="empty-plus" id="emptyPlus" role="button" tabindex="0" aria-label="上传字幕文件">+</div>
+              <div class="empty-title">上传文字</div>
+              <div class="empty-help">粘贴文字、拖动上传，或者<button class="empty-file-button" id="emptyFileButton" type="button">选择文件</button>上传</div>
+            </div>
+          </div>
+          <textarea id="sourceText" spellcheck="false" placeholder="粘贴文稿"></textarea>
+        </div>
+        <div class="pane-foot">
+          <span>粘贴、拖动或选择文件</span>
+          <span id="sourceStatus">等待输入</span>
+        </div>
+      </section>
+
+      <section class="pane" aria-label="预览字幕窗口">
+        <div class="pane-head">
+          <div class="pane-title">预览字幕</div>
+          <div class="counter" id="outputCount">0 行</div>
+        </div>
+        <div class="preview-wrap">
+          <div class="preview empty" id="preview">字幕预览</div>
+        </div>
+        <div class="pane-foot">
+          <span class="issues" id="issueText">未生成</span>
+          <span class="learned" id="copyStatus"></span>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const MAX_VISIBLE = 16;
+    const punctuation = /[，。！？；：、,.!?;:()（）\[\]【】{}<>《》“”‘’"'`~@#$%^&*_+=|\\/—…￥·]/g;
+    const sourceText = document.querySelector("#sourceText");
+    const sourcePane = document.querySelector("#sourcePane");
+    const uploadEmpty = document.querySelector("#uploadEmpty");
+    const emptyPlus = document.querySelector("#emptyPlus");
+    const emptyFileButton = document.querySelector("#emptyFileButton");
+    const preview = document.querySelector("#preview");
+    const fileInput = document.querySelector("#fileInput");
+    const fileName = document.querySelector("#fileName");
+    const inputCount = document.querySelector("#inputCount");
+    const outputCount = document.querySelector("#outputCount");
+    const sourceStatus = document.querySelector("#sourceStatus");
+    const issueText = document.querySelector("#issueText");
+    const copyStatus = document.querySelector("#copyStatus");
+    const copyButton = document.querySelector("#copyButton");
+    const downloadButton = document.querySelector("#downloadButton");
+
+    let currentOutput = "";
+    let lastSourceKey = "";
+    let learnTimer = 0;
+    const LEARNING_KEY = "splitVideoSubtitlesLearning";
+
+    function loadLearning() {
+      try {
+        const data = JSON.parse(localStorage.getItem(LEARNING_KEY) || "{}");
+        return {
+          examples: data.examples && typeof data.examples === "object" ? data.examples : {},
+          preferredLines: Array.isArray(data.preferredLines) ? data.preferredLines : []
+        };
+      } catch {
+        return { examples: {}, preferredLines: [] };
+      }
+    }
+
+    function saveLearning(data) {
+      localStorage.setItem(LEARNING_KEY, JSON.stringify(data));
+    }
+
+    function learningCount() {
+      const data = loadLearning();
+      return Object.keys(data.examples).length + data.preferredLines.length;
+    }
+
+    function updateLearningStatus(label = "") {
+      const count = learningCount();
+      copyStatus.textContent = label || (count ? `已学习 ${count} 条` : "");
+    }
+
+    function visibleLength(text) {
+      return [...text].filter((char) => !/\s/.test(char)).length;
+    }
+
+    function normalizeText(text) {
+      return cleanText(text);
+    }
+
+    function sourceKey(text) {
+      return normalizeText(text).replace(/\s+/g, "");
+    }
+
+    function applyLearnedExample(text, fallback) {
+      const key = sourceKey(text);
+      if (!key) return fallback;
+      const data = loadLearning();
+      return data.examples[key] || fallback;
+    }
+
+    function learnedLineStart(text) {
+      const data = loadLearning();
+      return data.preferredLines
+        .filter((line) => text.startsWith(line))
+        .sort((a, b) => b.length - a.length)[0] || "";
+    }
+
+    function cleanText(text) {
+      return text
+        .replace(/\r\n/g, "\n")
+        .replace(/\n+/g, " ")
+        .replace(punctuation, "")
+        .replace(/([\u4e00-\u9fff])\s+([A-Za-z0-9])/g, "$1$2")
+        .replace(/([A-Za-z0-9])\s+([\u4e00-\u9fff])/g, "$1$2")
+        .replace(/([\u4e00-\u9fff])\s+([\u4e00-\u9fff])/g, "$1$2")
+        .replace(/[ \t]+/g, " ")
+        .trim();
+    }
+
+    function semanticParagraphs(text) {
+      return text
+        .replace(/\r\n/g, "\n")
+        .replace(/\n\s*\n+/g, "。")
+        .split(/[。！？!?；;]+/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+    }
+
+    function splitIntoUnits(text) {
+      const conjunctions = /(但是|所以|因为|然后|而且)/g;
+      const topicShifts = /(其实|另外)/g;
+      return text
+        .replace(/[，,、：:]/g, "\n")
+        .replace(conjunctions, "\n$1")
+        .replace(topicShifts, "\n$1")
+        .split(/\n+/)
+        .map(cleanText)
+        .filter(Boolean);
+    }
+
+    function isAsciiWordChar(char) {
+      return /[A-Za-z0-9-]/.test(char || "");
+    }
+
+    function isBadBreak(text, index) {
+      const prev = text[index - 1] || "";
+      const next = text[index] || "";
+      const left = text.slice(0, index);
+      const right = text.slice(index);
+      const prepositions = /(在|把|被|给|对|从|向|往|用|按|按照|通过|关于|为了|由于)$/;
+      const numberUnit = /[0-9一二三四五六七八九十百千万]$/;
+      const units = /^[个只张条台部款次种层片圈点分钟小时天年%]/;
+      const verbStart = /^(是|有|把|给|用|使用|进行|开始|拿|拿出|放|放回|撕|撕下|清理|擦拭|检查|看|看一下|看清楚|测试|贴|贴上|按|按住|拉|拉动|吸附|减少|增加|提高|出现|发现|可以|需要|会|能)/;
+
+      if (!prev || !next) return true;
+      if (next === "的") return true;
+      if (prev === "的" && !verbStart.test(right)) return true;
+      if (/看清$/.test(left) && /^楚/.test(right)) return true;
+      if (isAsciiWordChar(prev) && isAsciiWordChar(next)) return true;
+      if (prev === " " || next === " ") return true;
+      if (prepositions.test(left)) return true;
+      if (numberUnit.test(prev) && units.test(right)) return true;
+      return false;
+    }
+
+    function breakPriority(text, index) {
+      const right = text.slice(index);
+      const left = text.slice(0, index);
+      if (/^(但是|所以|因为|然后|而且)/.test(right)) return 1;
+      if (/^(其实|另外)/.test(right)) return 2;
+      if (/^(是|有|把|给|用|使用|进行|开始|拿|拿出|放|放回|撕|撕下|清理|擦拭|检查|看|看一下|测试|贴|贴上|按|按住|拉|拉动|吸附|减少|增加|提高|出现|发现|可以|需要|会|能|保留|删除|分割|上传|复制|下载|选择)/.test(right)) return 3;
+      if (/(之前|之后|以外|下面|时候|的话|之后|过程|部分|位置)$/.test(left)) return 4;
+      return 8;
+    }
+
+    function visibleIndexAt(text, maxVisible) {
+      let count = 0;
+      for (let index = 0; index < text.length; index += 1) {
+        if (!/\s/.test(text[index])) count += 1;
+        if (count >= maxVisible) return index + 1;
+      }
+      return text.length;
+    }
+
+    function candidateBreaks(text) {
+      const indexes = [];
+      const words = [
+        "但是", "所以", "因为", "然后", "而且", "其实", "另外",
+        "是", "有", "把", "给", "用", "使用", "进行", "开始", "拿出", "放回", "撕下",
+        "清理", "擦拭", "检查", "看一下", "测试", "贴上", "按住", "拉动", "吸附",
+        "可以", "需要", "会", "能"
+      ];
+      for (const word of words) {
+        let start = text.indexOf(word, 1);
+        while (start > 0) {
+          indexes.push(start);
+          start = text.indexOf(word, start + word.length);
+        }
+      }
+
+      const maxIndex = visibleIndexAt(text, MAX_VISIBLE);
+      for (let index = 4; index <= maxIndex && index < text.length - 1; index += 1) {
+        indexes.push(index);
+      }
+
+      return [...new Set(indexes)].filter((index) => index > 2 && index < text.length - 1 && !isBadBreak(text, index));
+    }
+
+    function chooseBreak(text) {
+      const total = visibleLength(text);
+      const ideal = total > MAX_VISIBLE * 2 ? 14 : Math.max(4, Math.floor(total * 0.45));
+      let best = null;
+
+      for (const index of candidateBreaks(text)) {
+        const left = text.slice(0, index).trim();
+        const right = text.slice(index).trim();
+        const leftLength = visibleLength(left);
+        const rightLength = visibleLength(right);
+        if (!left || !right) continue;
+        if (leftLength > MAX_VISIBLE) continue;
+        if (leftLength <= 3) continue;
+
+        const priority = breakPriority(text, index);
+        const rightWillWrapPenalty = rightLength > MAX_VISIBLE ? 8 : 0;
+        const trapezoidPenalty = rightLength <= MAX_VISIBLE && rightLength < leftLength ? 18 : 0;
+        const shortUpperPenalty = leftLength < 5 ? 20 : 0;
+        const score = priority * 100 + Math.abs(leftLength - ideal) + rightWillWrapPenalty + trapezoidPenalty + shortUpperPenalty;
+        if (!best || score < best.score) best = { index, score };
+      }
+
+      if (best) return best.index;
+
+      const hardLimit = visibleIndexAt(text, MAX_VISIBLE);
+      for (let index = Math.min(hardLimit, text.length - 1); index >= 4; index -= 1) {
+        if (!isBadBreak(text, index)) return index;
+      }
+      return hardLimit;
+    }
+
+    function wrapUnit(unit) {
+      const lines = [];
+      let rest = unit.trim();
+      while (rest && visibleLength(rest) > MAX_VISIBLE) {
+        const index = chooseBreak(rest);
+        lines.push(rest.slice(0, index).trim());
+        rest = rest.slice(index).trim();
+      }
+      if (rest) lines.push(rest);
+      return lines;
+    }
+
+    function groupLines(lines) {
+      const starters = /^(接下来|然后|其实|另外|除此以外|如果|因为|但是|所以|有一个|现在|测试一下|看一下|再来|今天)/;
+      const groups = [];
+      let group = [];
+
+      lines.forEach((line) => {
+        if (!line.trim()) {
+          if (group.length) groups.push(group);
+          group = [];
+          return;
+        }
+
+        if (group.length >= 5 || (group.length >= 2 && starters.test(line))) {
+          groups.push(group);
+          group = [];
+        }
+
+        group.push(line);
+      });
+
+      if (group.length) groups.push(group);
+      return groups;
+    }
+
+    function splitSubtitles(text) {
+      const paragraphs = semanticParagraphs(text);
+      if (!paragraphs.length) return "";
+
+      const lines = paragraphs.flatMap((paragraph) => splitIntoUnits(paragraph).flatMap(wrapUnit));
+      return groupLines(lines).map((group) => group.join("\n")).join("\n\n");
+    }
+
+    function validateOutput(text) {
+      const issues = [];
+      text.split("\n").forEach((line, index) => {
+        if (!line.trim()) return;
+        const length = visibleLength(line);
+        if (length > MAX_VISIBLE) issues.push(`${index + 1} 行 ${length} 字`);
+        if (punctuation.test(line)) issues.push(`${index + 1} 行有标点`);
+        punctuation.lastIndex = 0;
+      });
+      return issues;
+    }
+
+    function refreshCounts() {
+      inputCount.textContent = `${visibleLength(sourceText.value)} 字`;
+      const hasText = Boolean(sourceText.value.trim());
+      sourcePane.classList.toggle("is-empty", !hasText);
+      sourceStatus.textContent = hasText ? "已输入" : "等待输入";
+    }
+
+    function updateFromSource() {
+      refreshCounts();
+      renderOutput(splitSubtitles(sourceText.value));
+    }
+
+    function readPreviewOutput() {
+      return [...preview.querySelectorAll(".subtitle-group")]
+        .map((group) => [...group.querySelectorAll(".subtitle-text")]
+          .map((node) => node.textContent.trim())
+          .filter(Boolean)
+          .join("\n"))
+        .filter(Boolean)
+        .join("\n\n");
+    }
+
+    function refreshRenderedCounts() {
+      preview.querySelectorAll(".subtitle-line").forEach((row) => {
+        const text = row.querySelector(".subtitle-text")?.textContent.trim() || "";
+        const count = row.querySelector(".subtitle-count");
+        if (count) count.textContent = text ? String(visibleLength(text)) : "";
+      });
+    }
+
+    function syncFromPreview({ learn = true } = {}) {
+      currentOutput = readPreviewOutput();
+      refreshRenderedCounts();
+      const lines = currentOutput.split("\n").filter((line) => line.trim()).length;
+      outputCount.textContent = `${lines} 行`;
+      const issues = validateOutput(currentOutput);
+      issueText.textContent = currentOutput ? (issues.length ? issues.slice(0, 3).join("；") : "检查通过") : "未生成";
+
+      if (learn) scheduleLearning();
+    }
+
+    function scheduleLearning() {
+      window.clearTimeout(learnTimer);
+      learnTimer = window.setTimeout(() => {
+        learnFromEdit();
+      }, 500);
+    }
+
+    function learnFromEdit() {
+      if (!lastSourceKey || !currentOutput.trim()) return;
+      const data = loadLearning();
+      data.examples[lastSourceKey] = currentOutput;
+
+      const lines = currentOutput
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => visibleLength(line) >= 4 && visibleLength(line) <= MAX_VISIBLE);
+      data.preferredLines = [...new Set([...lines, ...data.preferredLines])].slice(0, 300);
+
+      const keys = Object.keys(data.examples);
+      if (keys.length > 80) {
+        keys.slice(0, keys.length - 80).forEach((key) => delete data.examples[key]);
+      }
+
+      saveLearning(data);
+      updateLearningStatus("已学习");
+      window.setTimeout(() => updateLearningStatus(), 1200);
+    }
+
+    function placeCaretAtStart(node) {
+      const range = document.createRange();
+      const selection = window.getSelection();
+      range.selectNodeContents(node);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    function placeCaretAtOffset(node, offset) {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      const textNode = node.firstChild || node;
+      const safeOffset = Math.max(0, Math.min(offset, node.textContent.length));
+
+      if (textNode.nodeType === Node.TEXT_NODE) {
+        range.setStart(textNode, safeOffset);
+      } else {
+        range.selectNodeContents(node);
+        range.collapse(false);
+      }
+
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+
+    function caretOffsetIn(node) {
+      const selection = window.getSelection();
+      if (!selection.rangeCount) return node.textContent.length;
+
+      const range = selection.getRangeAt(0);
+      const before = range.cloneRange();
+      before.selectNodeContents(node);
+      before.setEnd(range.startContainer, range.startOffset);
+      return before.toString().length;
+    }
+
+    function previousSubtitleRow(row) {
+      const previousInGroup = row.previousElementSibling;
+      if (previousInGroup?.classList.contains("subtitle-line")) return previousInGroup;
+
+      let group = row.closest(".subtitle-group")?.previousElementSibling;
+      while (group) {
+        if (group.classList.contains("subtitle-group")) {
+          const rows = group.querySelectorAll(".subtitle-line");
+          if (rows.length) return rows[rows.length - 1];
+        }
+        group = group.previousElementSibling;
+      }
+
+      return null;
+    }
+
+    function mergeWithPreviousLine(textNode) {
+      const row = textNode.closest(".subtitle-line");
+      const group = textNode.closest(".subtitle-group");
+      if (!row || !group || caretOffsetIn(textNode) !== 0) return false;
+
+      const previousRow = previousSubtitleRow(row);
+      if (!previousRow) return false;
+
+      const previousText = previousRow.querySelector(".subtitle-text");
+      if (!previousText) return false;
+
+      const previousLength = previousText.textContent.length;
+      previousText.textContent = `${previousText.textContent}${textNode.textContent}`;
+      row.remove();
+
+      if (!group.querySelector(".subtitle-line")) group.remove();
+
+      placeCaretAtOffset(previousText, previousLength);
+      syncFromPreview();
+      return true;
+    }
+
+    function splitEditableLine(textNode) {
+      const row = textNode.closest(".subtitle-line");
+      const group = textNode.closest(".subtitle-group");
+      if (!row || !group) return;
+
+      const fullText = textNode.textContent;
+      const offset = Math.max(0, Math.min(caretOffsetIn(textNode), fullText.length));
+      const before = fullText.slice(0, offset).trim();
+      const after = fullText.slice(offset).trim();
+
+      textNode.textContent = before;
+
+      const newRow = createSubtitleRow(after);
+      row.after(newRow);
+      const newText = newRow.querySelector(".subtitle-text");
+      placeCaretAtStart(newText);
+      syncFromPreview();
+    }
+
+    function createSubtitleRow(line) {
+      const row = document.createElement("div");
+      row.className = "subtitle-line";
+
+      const count = document.createElement("span");
+      count.className = "subtitle-count";
+      count.textContent = line ? String(visibleLength(line)) : "";
+
+      const content = document.createElement("span");
+      content.className = "subtitle-text";
+      content.contentEditable = "true";
+      content.spellcheck = false;
+      content.textContent = line;
+
+      row.append(count, content);
+      return row;
+    }
+
+    function renderOutput(text) {
+      currentOutput = text;
+      lastSourceKey = sourceKey(sourceText.value);
+      preview.replaceChildren();
+      preview.classList.toggle("empty", !text);
+
+      if (!text) {
+        preview.textContent = "字幕预览";
+      } else {
+        text.split(/\n\s*\n/).forEach((paragraph) => {
+          const lines = paragraph.split("\n").map((line) => line.trim()).filter(Boolean);
+          if (!lines.length) return;
+
+          const group = document.createElement("div");
+          group.className = "subtitle-group";
+          lines.forEach((line) => group.append(createSubtitleRow(line)));
+          preview.append(group);
+        });
+      }
+
+      const lines = text.split("\n").filter((line) => line.trim()).length;
+      outputCount.textContent = `${lines} 行`;
+      const issues = validateOutput(text);
+      issueText.textContent = text ? (issues.length ? issues.slice(0, 3).join("；") : "检查通过") : "未生成";
+      updateLearningStatus();
+    }
+
+    function readTextFile(file) {
+      if (!file) return;
+      const isTextFile = file.type.startsWith("text/") || /\.txt$/i.test(file.name);
+      if (!isTextFile) {
+        sourceStatus.textContent = "请选择 txt 文件";
+        return;
+      }
+
+      fileName.textContent = file.name;
+      sourceStatus.textContent = "读取中";
+      const reader = new FileReader();
+      reader.onload = () => {
+        sourceText.value = String(reader.result || "");
+        updateFromSource();
+      };
+      reader.onerror = () => {
+        sourceStatus.textContent = "读取失败";
+      };
+      reader.readAsText(file, "utf-8");
+    }
+
+    fileInput.addEventListener("change", () => {
+      readTextFile(fileInput.files && fileInput.files[0]);
+    });
+
+    sourcePane.addEventListener("click", (event) => {
+      if (event.target === sourceText || event.target === emptyFileButton || event.target === emptyPlus) return;
+      sourceText.focus();
+    });
+
+    emptyPlus.addEventListener("click", (event) => {
+      event.stopPropagation();
+      fileInput.click();
+    });
+
+    emptyPlus.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    emptyFileButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      fileInput.click();
+    });
+
+    emptyFileButton.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    sourceText.addEventListener("input", () => {
+      updateFromSource();
+    });
+
+    sourcePane.addEventListener("dragenter", (event) => {
+      event.preventDefault();
+      sourcePane.classList.add("is-dragging");
+    });
+
+    sourcePane.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      sourcePane.classList.add("is-dragging");
+    });
+
+    sourcePane.addEventListener("dragleave", (event) => {
+      if (!sourcePane.contains(event.relatedTarget)) {
+        sourcePane.classList.remove("is-dragging");
+      }
+    });
+
+    sourcePane.addEventListener("drop", (event) => {
+      event.preventDefault();
+      sourcePane.classList.remove("is-dragging");
+      readTextFile(event.dataTransfer.files && event.dataTransfer.files[0]);
+    });
+
+    preview.addEventListener("input", (event) => {
+      if (!event.target.closest(".subtitle-text")) return;
+      syncFromPreview();
+    });
+
+    preview.addEventListener("keydown", (event) => {
+      const target = event.target.closest(".subtitle-text");
+      if (!target) return;
+
+      if (event.key === "Enter") {
+        event.preventDefault();
+        splitEditableLine(target);
+      }
+
+      if ((event.key === "Backspace" || event.key === "Delete") && caretOffsetIn(target) === 0) {
+        if (mergeWithPreviousLine(target)) {
+          event.preventDefault();
+        }
+      }
+    });
+
+    copyButton.addEventListener("click", async () => {
+      if (!currentOutput) return;
+      await navigator.clipboard.writeText(currentOutput);
+      copyStatus.textContent = "已复制";
+      window.setTimeout(() => updateLearningStatus(), 1400);
+    });
+
+    downloadButton.addEventListener("click", () => {
+      if (!currentOutput) return;
+      const blob = new Blob([currentOutput], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "字幕分割结果.txt";
+      link.click();
+      URL.revokeObjectURL(url);
+    });
+
+    refreshCounts();
+  </script>
+</body>
+</html>

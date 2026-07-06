@@ -1,0 +1,36 @@
+# Local Codex workspace state
+.agents/
+.codex/
+
+# Backup and restore archives
+*.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+
+# Logs and temporary files
+*.log
+tmp/
+temp/
+.tmp/
+
+# Common dependency/build outputs
+node_modules/
+dist/
+build/
+.cache/
+coverage/
+
+# Python cache files, in case helper scripts are added later
+__pycache__/
+*.py[cod]
+.pytest_cache/
